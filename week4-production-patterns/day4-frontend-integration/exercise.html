@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Day 4.4 — Frontend Integration</title>
+  <style>
+    body { font-family: monospace; background: #1a1a2e; color: #eee; padding: 20px; max-width: 700px; }
+    input, textarea { width: 100%; padding: 8px; background: #2a2a3e; border: 1px solid #444; color: #eee; border-radius: 4px; }
+    button { padding: 8px 16px; background: #7c6aff; border: none; color: white; border-radius: 4px; cursor: pointer; margin: 4px; }
+    #chat { border: 1px solid #444; padding: 16px; min-height: 200px; margin: 8px 0; white-space: pre-wrap; border-radius: 4px; }
+    #upload-zone { border: 2px dashed #444; padding: 20px; text-align: center; cursor: pointer; border-radius: 8px; margin: 8px 0; }
+    #upload-zone.dragging { border-color: #7c6aff; background: rgba(124,106,255,0.1); }
+    .status { font-size: 12px; color: #888; }
+  </style>
+</head>
+<body>
+  <h2>Frontend Integration Practice</h2>
+
+  <!-- SECTION 1: SSE Chat -->
+  <h3>1. SSE Streaming Chat</h3>
+  <div id="chat">Responses appear here...</div>
+  <textarea id="msg" rows="2" placeholder="Type a message"></textarea>
+  <button onclick="sendChat()">Send (SSE)</button>
+  <button onclick="clearChat()">Clear</button>
+
+  <!-- SECTION 2: File Upload -->
+  <h3>2. Drag & Drop Upload</h3>
+  <div id="upload-zone" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)">
+    Drop a file here (or click to browse)
+    <input type="file" id="fileInput" style="display:none" onchange="uploadFiles(this.files)">
+  </div>
+  <div id="upload-status" class="status"></div>
+
+  <!-- SECTION 3: Rate Status -->
+  <h3>3. Rate Limit Monitor</h3>
+  <div id="rate-status" class="status">Checking...</div>
+  <button onclick="checkRate()">Refresh</button>
+
+  <script>
+  // ── SSE Streaming ────────────────────────────────────────────────────────
+  async function sendChat() {
+    const text = document.getElementById('msg').value.trim();
+    if (!text) return;
+    document.getElementById('msg').value = '';
+    document.getElementById('chat').textContent += `\nYou: ${text}\nBot: `;
+
+    // Connect to your running backend, OR use this mock for testing offline
+    const mockStream = async function*() {
+      const response = `You said "${text}". This is a mock streaming response word by word.`;
+      for (const word of response.split(' ')) {
+        await new Promise(r => setTimeout(r, 80));
+        yield word + ' ';
+      }
+    };
+
+    for await (const token of mockStream()) {
+      document.getElementById('chat').textContent += token;
+    }
+    document.getElementById('chat').textContent += '\n';
+  }
+
+  function clearChat() { document.getElementById('chat').textContent = ''; }
+
+  // ── Drag & Drop ──────────────────────────────────────────────────────────
+  const zone = document.getElementById('upload-zone');
+  zone.addEventListener('click', () => document.getElementById('fileInput').click());
+
+  function onDragOver(e) { e.preventDefault(); zone.classList.add('dragging'); }
+  function onDragLeave() { zone.classList.remove('dragging'); }
+  function onDrop(e) {
+    e.preventDefault();
+    zone.classList.remove('dragging');
+    uploadFiles(e.dataTransfer.files);
+  }
+
+  async function uploadFiles(files) {
+    const status = document.getElementById('upload-status');
+    for (const file of files) {
+      status.textContent = `Uploading ${file.name} (${(file.size/1024).toFixed(1)} KB)...`;
+
+      // In real use: POST to /api/documents/upload
+      // const form = new FormData(); form.append('file', file);
+      // const res = await fetch('/api/documents/upload', {method:'POST', body: form});
+
+      // Mock: just show file info
+      await new Promise(r => setTimeout(r, 500));
+      status.textContent = `✓ ${file.name} uploaded (mock)`;
+    }
+  }
+
+  // ── Rate Status ──────────────────────────────────────────────────────────
+  async function checkRate() {
+    const el = document.getElementById('rate-status');
+    try {
+      const res = await fetch('/api/chat/status');
+      const data = await res.json();
+      el.textContent = `${data.requests_this_minute}/${data.max_per_minute} rpm | ${data.daily_count} today`;
+    } catch {
+      el.textContent = 'Backend not running (start uvicorn to test)';
+    }
+  }
+  checkRate();
+  setInterval(checkRate, 8000);
+  </script>
+</body>
+</html>
